@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Screen AI</title>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+body{
+    background:#0f0f0f;
+    color:white;
+    font-family:sans-serif;
+    text-align:center;
+    padding:20px;
+}
+
+button{
+    padding:15px 25px;
+    border:none;
+    border-radius:10px;
+    font-size:18px;
+    cursor:pointer;
+}
+
+video{
+    width:95%;
+    max-width:900px;
+    border-radius:15px;
+    margin-top:20px;
+    border:2px solid #444;
+}
+
+.box{
+    background:#1b1b1b;
+    padding:15px;
+    margin-top:20px;
+    border-radius:15px;
+    text-align:left;
+    white-space:pre-wrap;
+}
+</style>
+</head>
+<body>
+
+<h1>AI Screen Reader</h1>
+
+<button onclick="startShare()">เริ่มแชร์หน้าจอ</button>
+
+<br>
+
+<video id="video" autoplay></video>
+
+<div class="box">
+<h3>ข้อความบนหน้าจอ</h3>
+<div id="screenText">รอข้อมูล...</div>
+</div>
+
+<div class="box">
+<h3>AI ตอบ</h3>
+<div id="answer">รอคำตอบ...</div>
+</div>
+
+<script>
+
+const API_KEY = "ใส่_API_KEY_ตรงนี้"; // <-- ใส่ API Key ตรงนี้
+
+const video = document.getElementById("video");
+
+async function startShare(){
+
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+        video:true
+    });
+
+    video.srcObject = stream;
+
+    setInterval(async ()=>{
+
+        try{
+
+            const canvas = document.createElement("canvas");
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            const ctx = canvas.getContext("2d");
+
+            ctx.drawImage(video,0,0);
+
+            const image = canvas.toDataURL("image/png");
+
+            const result = await Tesseract.recognize(
+                image,
+                "eng"
+            );
+
+            const text = result.data.text;
+
+            document.getElementById("screenText").innerText = text;
+
+            if(text.trim().length < 3) return;
+
+            const response = await fetch(
+                "https://api.openai.com/v1/chat/completions",
+                {
+                    method:"POST",
+                    headers:{
+                        "Content-Type":"application/json",
+                        "Authorization":"Bearer " + API_KEY
+                    },
+                    body:JSON.stringify({
+                        model:"gpt-4.1-mini",
+                        messages:[
+                            {
+                                role:"system",
+                                content:"ตอบคำถามจากข้อความบนหน้าจอแบบสั้นและตรง"
+                            },
+                            {
+                                role:"user",
+                                content:text
+                            }
+                        ]
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            document.getElementById("answer").innerText =
+                data.choices?.[0]?.message?.content || "error";
+
+        }catch(e){
+
+            document.getElementById("answer").innerText =
+                "ERROR: " + e.message;
+        }
+
+    },7000);
+}
+</script>
+
+</body>
+</html>
